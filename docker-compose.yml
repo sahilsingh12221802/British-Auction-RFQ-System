@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:7.0
+    container_name: british_auction_db
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mongouser
+      MONGO_INITDB_ROOT_PASSWORD: mongopass
+      MONGO_INITDB_DATABASE: british_auction_rfq
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - auction_network
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API Server
+  backend:
+    build: ./backend
+    container_name: british_auction_backend
+    ports:
+      - "3000:3000"
+    environment:
+      FRONTEND_URL: http://localhost:5173
+      MONGODB_URI: mongodb://mongouser:mongopass@mongodb:27017/british_auction_rfq?authSource=admin
+      PORT: 3000
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    networks:
+      - auction_network
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  # Frontend Application
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: british_auction_frontend
+    ports:
+      - "5173:5173"
+    environment:
+      NODE_ENV: development
+    depends_on:
+      - backend
+    networks:
+      - auction_network
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: npm run dev
+
+volumes:
+  mongodb_data:
+
+networks:
+  auction_network:
+    driver: bridge
